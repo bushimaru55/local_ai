@@ -1,0 +1,19 @@
+# Django & extensions
+Django>=5.0,<6
+djangorestframework>=3.14,<4
+django-environ>=0.11,<0.12
+django-cors-headers>=4.3,<5
+
+# DB
+psycopg[binary]>=3.1,<4
+pgvector>=0.3.0
+
+# Celery & Redis
+celery[redis]>=5.3,<6
+redis>=5.0,<6
+
+# LLM HTTP client
+requests>=2.31,<3
+
+# WSGI (optional for local; useful for prod)
+gunicorn>=21,<23

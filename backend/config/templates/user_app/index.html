@@ -1,0 +1,406 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>チャット</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #f8f9fa;
+      color: #333;
+    }
+    .header {
+      background: #fff;
+      padding: 0.75rem 1.25rem;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+    .header a {
+      color: #4a90d9;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .header a:hover { text-decoration: underline; }
+    .nav {
+      background: #fff;
+      padding: 0.5rem 1rem;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+    .nav button {
+      padding: 0.5rem 1rem;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .nav button:hover { background: #f0f0f0; }
+    .nav button.active { background: #4a90d9; color: #fff; border-color: #4a90d9; }
+    .main {
+      flex: 1;
+      overflow: auto;
+      padding: 1rem;
+    }
+    .screen { display: none; }
+    .screen.active { display: block; height: 100%; }
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+    .app-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1.25rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      border: 1px solid #eee;
+    }
+    .app-card h3 { margin: 0 0 0.5rem 0; font-size: 1rem; }
+    .app-card p { margin: 0 0 1rem 0; font-size: 0.85rem; color: #666; line-height: 1.4; }
+    .app-card button {
+      width: 100%;
+      padding: 0.6rem;
+      background: #4a90d9;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .app-card button:hover { background: #3a7bc8; }
+    .room-list { list-style: none; margin: 0; padding: 0; }
+    .room-list li {
+      background: #fff;
+      margin-bottom: 0.5rem;
+      border-radius: 8px;
+      border: 1px solid #eee;
+      overflow: hidden;
+    }
+    .room-list a {
+      display: block;
+      padding: 1rem 1.25rem;
+      text-decoration: none;
+      color: #333;
+      font-size: 0.95rem;
+    }
+    .room-list a:hover { background: #f5f5f5; }
+    .room-list .meta { font-size: 0.8rem; color: #888; margin-top: 0.25rem; }
+    .chat-area {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .chat-title { font-size: 0.95rem; color: #666; margin-bottom: 0.75rem; }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.5rem 0;
+      min-height: 200px;
+    }
+    .msg {
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 12px;
+      max-width: 85%;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      background: #4a90d9;
+      color: #fff;
+      margin-left: 0;
+      margin-right: auto;
+    }
+    .msg.assistant {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      margin-left: auto;
+      margin-right: 0;
+    }
+    .msg .role { font-size: 0.75rem; opacity: 0.9; margin-bottom: 0.25rem; }
+    .msg-form {
+      display: flex;
+      gap: 0.5rem;
+      padding: 0.75rem 0;
+      flex-shrink: 0;
+    }
+    .msg-form input {
+      flex: 1;
+      padding: 0.7rem 1rem;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    .msg-form input:focus {
+      outline: none;
+      border-color: #4a90d9;
+    }
+    .msg-form button {
+      padding: 0.7rem 1.25rem;
+      background: #4a90d9;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .msg-form button:hover { background: #3a7bc8; }
+    .msg-form button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .loading, .error-msg {
+      padding: 1rem;
+      text-align: center;
+      color: #666;
+    }
+    .error-msg { color: #c33; }
+    .empty-hint { color: #888; font-size: 0.9rem; text-align: center; padding: 2rem; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>チャット</h1>
+    <a href="{% url 'user_app:logout' %}">ログアウト</a>
+  </header>
+  <nav class="nav">
+    <button type="button" data-screen="apps" class="active">アプリを選ぶ</button>
+    <button type="button" data-screen="rooms">マイチャット</button>
+  </nav>
+  <main class="main">
+    <div id="screen-apps" class="screen active">
+      <div id="app-list" class="app-grid"></div>
+      <p id="apps-loading" class="loading">読み込み中…</p>
+      <p id="apps-error" class="error-msg" style="display:none;"></p>
+    </div>
+    <div id="screen-rooms" class="screen">
+      <ul id="room-list" class="room-list"></ul>
+      <p id="rooms-loading" class="loading">読み込み中…</p>
+      <p id="rooms-empty" class="empty-hint" style="display:none;">まだチャットルームがありません。「アプリを選ぶ」から始めましょう。</p>
+      <p id="rooms-error" class="error-msg" style="display:none;"></p>
+    </div>
+    <div id="screen-chat" class="screen">
+      <div class="chat-area">
+        <p class="chat-title"><a href="#" id="back-to-rooms" style="color:#4a90d9;text-decoration:none;font-size:0.9rem;">← マイチャットへ</a></p>
+        <p id="chat-title" class="chat-title"></p>
+        <div id="messages" class="messages"></div>
+        <form id="msg-form" class="msg-form">
+          <input type="text" id="msg-input" placeholder="メッセージを入力" autocomplete="off">
+          <button type="submit" id="msg-send">送信</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <script>
+(function() {
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+  const API_BASE = '/api';
+
+  function api(method, path, body) {
+    const opts = {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrfToken,
+      },
+      credentials: 'same-origin',
+    };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    return fetch(API_BASE + path, opts).then(r => {
+      if (r.status === 401) {
+        window.location.href = '/app/login/?next=' + encodeURIComponent(window.location.pathname);
+        return Promise.reject(new Error('Unauthorized'));
+      }
+      if (!r.ok) return r.json().then(j => Promise.reject(new Error(j.detail || j.error || r.statusText)));
+      if (r.status === 204) return null;
+      return r.json();
+    });
+  }
+
+  let apps = [], rooms = [], currentRoomId = null;
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + id).classList.add('active');
+    document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.screen === id));
+    if (id === 'rooms') loadRooms();
+  }
+
+  function renderAppList() {
+    const el = document.getElementById('app-list');
+    const loading = document.getElementById('apps-loading');
+    const err = document.getElementById('apps-error');
+    loading.style.display = 'none';
+    err.style.display = 'none';
+    if (apps.length === 0) {
+      el.innerHTML = '<p class="empty-hint">利用できるアプリがありません。</p>';
+      return;
+    }
+    el.innerHTML = apps.map(app => `
+      <div class="app-card">
+        <h3>${escapeHtml(app.name)}</h3>
+        <p>${escapeHtml(app.description || 'チャットできます')}</p>
+        <button type="button" data-app-id="${app.id}">このアプリでチャットを始める</button>
+      </div>
+    `).join('');
+    el.querySelectorAll('[data-app-id]').forEach(btn => {
+      btn.addEventListener('click', () => createRoom(parseInt(btn.dataset.appId, 10)));
+    });
+  }
+
+  function renderRoomList() {
+    const el = document.getElementById('room-list');
+    const loading = document.getElementById('rooms-loading');
+    const empty = document.getElementById('rooms-empty');
+    const err = document.getElementById('rooms-error');
+    loading.style.display = 'none';
+    err.style.display = 'none';
+    empty.style.display = rooms.length === 0 ? 'block' : 'none';
+    if (rooms.length === 0) {
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = rooms.map(r => `
+      <li>
+        <a href="#" data-room-id="${r.id}">
+          ${escapeHtml(r.title || '（無題）')}
+          <div class="meta">更新: ${formatDate(r.updated_at)}</div>
+        </a>
+      </li>
+    `).join('');
+    el.querySelectorAll('[data-room-id]').forEach(a => {
+      a.addEventListener('click', e => {
+        e.preventDefault();
+        openChat(parseInt(a.dataset.roomId, 10));
+      });
+    });
+  }
+
+  function createRoom(aiAppId) {
+    api('POST', '/chat/rooms/', { ai_app: aiAppId })
+      .then(room => {
+        rooms.unshift(room);
+        renderRoomList();
+        openChat(room.id);
+      })
+      .catch(e => alert('ルームの作成に失敗しました: ' + e.message));
+  }
+
+  function openChat(roomId) {
+    currentRoomId = roomId;
+    showScreen('chat');
+    const room = rooms.find(r => r.id === roomId);
+    document.getElementById('chat-title').textContent = room ? (room.title || 'チャット') : 'チャット';
+    loadMessages(roomId);
+  }
+
+  function loadMessages(roomId) {
+    const container = document.getElementById('messages');
+    container.innerHTML = '<p class="loading">読み込み中…</p>';
+    api('GET', '/chat/rooms/' + roomId + '/')
+      .then(room => {
+        container.innerHTML = (room.messages || []).map(m => msgHtml(m)).join('');
+        container.scrollTop = container.scrollHeight;
+      })
+      .catch(e => {
+        container.innerHTML = '<p class="error-msg">読み込みに失敗しました: ' + escapeHtml(e.message) + '</p>';
+      });
+  }
+
+  function msgHtml(m) {
+    const roleLabel = m.role === 'user' ? 'あなた' : 'アシスタント';
+    return `<div class="msg ${m.role}"><span class="role">${escapeHtml(roleLabel)}</span>${escapeHtml(m.content)}</div>`;
+  }
+
+  document.getElementById('msg-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const input = document.getElementById('msg-input');
+    const sendBtn = document.getElementById('msg-send');
+    const content = (input.value || '').trim();
+    if (!content || !currentRoomId) return;
+    input.value = '';
+    sendBtn.disabled = true;
+    const container = document.getElementById('messages');
+    container.insertAdjacentHTML('beforeend', msgHtml({ role: 'user', content }));
+    container.scrollTop = container.scrollHeight;
+    api('POST', '/chat/rooms/' + currentRoomId + '/messages/', { content })
+      .then(res => {
+        container.insertAdjacentHTML('beforeend', msgHtml(res.user_message));
+        if (res.assistant_message) {
+          container.insertAdjacentHTML('beforeend', msgHtml(res.assistant_message));
+        }
+        container.scrollTop = container.scrollHeight;
+        const room = rooms.find(r => r.id === currentRoomId);
+        if (room) room.messages = (room.messages || []).concat([res.user_message, res.assistant_message].filter(Boolean));
+      })
+      .catch(err => {
+        container.insertAdjacentHTML('beforeend', '<p class="error-msg">送信に失敗しました: ' + escapeHtml(err.message) + '</p>');
+      })
+      .finally(() => { sendBtn.disabled = false; });
+  });
+
+  document.querySelectorAll('.nav button[data-screen]').forEach(btn => {
+    btn.addEventListener('click', () => showScreen(btn.dataset.screen));
+  });
+  document.getElementById('back-to-rooms').addEventListener('click', function(e) {
+    e.preventDefault();
+    showScreen('rooms');
+  });
+
+  function escapeHtml(s) {
+    if (s == null) return '';
+    const div = document.createElement('div');
+    div.textContent = s;
+    return div.innerHTML;
+  }
+  function formatDate(s) {
+    if (!s) return '';
+    try {
+      const d = new Date(s);
+      return d.toLocaleString('ja-JP');
+    } catch (_) { return s; }
+  }
+
+  api('GET', '/ai-apps/?active_only=1').then(data => {
+    apps = Array.isArray(data) ? data : (data.results || []);
+    renderAppList();
+  }).catch(e => {
+    document.getElementById('apps-loading').style.display = 'none';
+    document.getElementById('apps-error').textContent = '読み込みに失敗しました: ' + e.message;
+    document.getElementById('apps-error').style.display = 'block';
+  });
+
+  function loadRooms() {
+    document.getElementById('rooms-loading').style.display = 'block';
+    document.getElementById('rooms-error').style.display = 'none';
+    api('GET', '/chat/rooms/').then(data => {
+      rooms = Array.isArray(data) ? data : (data.results || []);
+      document.getElementById('rooms-loading').style.display = 'none';
+      renderRoomList();
+    }).catch(e => {
+      document.getElementById('rooms-loading').style.display = 'none';
+      document.getElementById('rooms-error').textContent = '読み込みに失敗しました: ' + e.message;
+      document.getElementById('rooms-error').style.display = 'block';
+    });
+  }
+
+  loadRooms();
+})();
+  </script>
+</body>
+</html>
